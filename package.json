@@ -1,0 +1,25 @@
+{
+  "name": "hoop-havoc",
+  "version": "1.0.0",
+  "description": "Throw basketballs at strangers in a randomly generated city.",
+  "scripts": {
+    "build": "node build.mjs",
+    "serve": "node build.mjs && npx --yes http-server www -p 8080 -c-1",
+    "sync": "node build.mjs && npx cap sync",
+    "android": "node build.mjs && npx cap sync android && npx cap open android",
+    "ios": "node build.mjs && npx cap sync ios && npx cap open ios",
+    "icons": "capacitor-assets generate --iconBackgroundColor \"#170c24\" --splashBackgroundColor \"#170c24\" --pwaManifestPath www/manifest.webmanifest"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/ios": "^8.6.3",
+    "cannon-es": "^0.20.0",
+    "three": "^0.160.0"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^8.6.3"
+  },
+  "private": true
+}
