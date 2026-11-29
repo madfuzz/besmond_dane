@@ -833,7 +833,8 @@ function randomLook() {
 }
 // Realistic-proportioned people built from smooth lathed limbs, merged per body part into one
 // vertex-coloured mesh (11 draw calls per person). Each part keeps a box/sphere for hits and ragdolls.
-const humanMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0 });
+const humanMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0 });
+const proxyMat = new THREE.MeshBasicMaterial();
 const shade = (hex, k) => new THREE.Color(hex).multiplyScalar(k).getHex();
 function createHumanoid(L) {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
@@ -843,11 +844,18 @@ function createHumanoid(L) {
   const ua = 0.29 * h, la = 0.27 * h;
   const skin = L.skin, shirt = L.shirt, pants = L.pants;
   const parts = {}, pv = {};
+  const allPieces = [], proxies = [];
+  // Each body part is a bone (an empty transform). Its shapes go into one shared skinned mesh,
+  // and an invisible box/sphere proxy is kept for aiming.
   const part = (name, he, parent, y, pieces, sphere = false) => {
-    const m = new THREE.Mesh(mergeParts(pieces), humanMat);
-    m.castShadow = true; m.position.y = y;
+    const m = new THREE.Object3D();
+    m.position.y = y;
     m.userData.he = he; m.userData.part = name; if (sphere) m.userData.sphere = true;
-    parent.add(m); parts[name] = m; return m;
+    parent.add(m); parts[name] = m;
+    for (const pc of pieces) allPieces.push([pc, name]);
+    const px = new THREE.Mesh(sphere ? new THREE.SphereGeometry(he.x, 8, 6) : boxGeo(he.x * 2, he.y * 2, he.z * 2), proxyMat);
+    px.visible = false; px.userData.part = name; m.add(px); proxies.push(px);
+    return m;
   };
   // ---- pelvis
   const pel = [P(lathe([[0, -pelH / 2], [0.13 * w, -pelH * 0.45], [0.158 * w, -pelH * 0.1], [0.15 * w, pelH * 0.3], [0.137 * w, pelH / 2], [0, pelH / 2]], 16), pants, [0, 0, 0], [0, 0, 0], [1, 1, 0.7 * bf])];
@@ -953,34 +961,96 @@ function createHumanoid(L) {
     llP.push(P(new THREE.BoxGeometry(0.1, 0.022, 0.27), L.shoes === 0xffffff ? 0xd8d8d8 : 0xf2f2f2, [0, -ll / 2 + 0.011, 0.05]));
     part('lLeg' + S, new V3(0.06 * t, ll / 2, 0.06 * t), kn, -ll / 2, llP);
   }
-  return { root, body, parts, pv, height: hipY + pelH + chH + r * 2.2, look: L, phase: R(0, 6.28), dims: { la, ua } };
+  const skinMesh = buildSkin(root, parts, pv, allPieces);
+  return { root, body, parts, pv, proxies, skin: skinMesh, height: hipY + pelH + chH + r * 2.2, look: L, phase: R(0, 6.28), dims: { la, ua } };
 }
-function poseHumanoid(H, mode, amt, dt, t) {
-  const p = H.pv;
-  if (mode === 'walk' || mode === 'run' || mode === 'flee') {
-    H.phase += dt * (mode === 'walk' ? 7.5 : 12.5) * amt;
-    const sw = Math.sin(H.phase) * (mode === 'walk' ? 0.55 : 0.95) * Math.min(1, amt * 1.5);
-    p.hipL.rotation.x = sw; p.hipR.rotation.x = -sw;
-    p.kneeL.rotation.x = Math.max(0, Math.sin(H.phase + 1.4)) * 0.9 * Math.min(1, amt * 1.5);
-    p.kneeR.rotation.x = Math.max(0, Math.sin(H.phase + 1.4 + Math.PI)) * 0.9 * Math.min(1, amt * 1.5);
-    H.body.position.y = Math.abs(Math.cos(H.phase)) * (mode === 'walk' ? 0.04 : 0.09) * Math.min(1, amt * 1.5);
-    p.waist.rotation.x = mode === 'walk' ? 0.03 : 0.22;
-    if (mode === 'flee') { // arms up, panicking
-      p.shoulderL.rotation.set(Math.sin(H.phase * 1.3) * 0.5 - 0.3, 0, -2.6 + Math.sin(H.phase * 2) * 0.35);
-      p.shoulderR.rotation.set(Math.cos(H.phase * 1.3) * 0.5 - 0.3, 0, 2.6 - Math.cos(H.phase * 2) * 0.35);
-      p.elbowL.rotation.x = -0.6; p.elbowR.rotation.x = -0.6;
-      p.neck.rotation.y = Math.sin(t * 9) * 0.5;
-    } else {
-      p.shoulderL.rotation.set(-sw * 0.85, 0, -0.06); p.shoulderR.rotation.set(sw * 0.85, 0, 0.06);
-      p.elbowL.rotation.x = mode === 'run' ? -1.2 : -0.3; p.elbowR.rotation.x = mode === 'run' ? -1.2 : -0.3;
-      p.neck.rotation.y = 0;
+// Joints where neighbouring parts blend together, with the blend radius in metres.
+const SKIN_BLEND = { neck: 0.075, waist: 0.13, shoulderL: 0.085, shoulderR: 0.085, elbowL: 0.065, elbowR: 0.065, hipL: 0.1, hipR: 0.1, kneeL: 0.07, kneeR: 0.07 };
+function buildSkin(root, parts, pv, allPieces) {
+  root.updateMatrixWorld(true);
+  const names = Object.keys(parts), idx = Object.fromEntries(names.map((n, i) => [n, i]));
+  const joints = JOINTS.map(([a, b, j]) => ({ a: idx[a], b: idx[b], p: pv[j].getWorldPosition(new V3()), r: SKIN_BLEND[j] }));
+  const geos = []; let count = 0;
+  for (const [pc, name] of allPieces) {
+    const g = pc.geo.index ? pc.geo.toNonIndexed() : pc.geo.clone(); pc.geo.dispose();
+    g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(parts[name].matrixWorld, pc.matrix));
+    geos.push([g, pc.color, idx[name]]); count += g.attributes.position.count;
+  }
+  const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), col = new Float32Array(count * 3);
+  const si = new Uint16Array(count * 4), sw = new Float32Array(count * 4);
+  const c = new THREE.Color(), v = new V3(); let o = 0;
+  for (const [g, color, pi] of geos) {
+    const n = g.attributes.position.count, pa = g.attributes.position.array;
+    pos.set(pa, o * 3); nor.set(g.attributes.normal.array, o * 3); c.set(color);
+    for (let i = 0; i < n; i++) {
+      const k = o + i;
+      col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
+      v.set(pa[i * 3], pa[i * 3 + 1], pa[i * 3 + 2]);
+      let other = pi, w = 0;
+      for (const j of joints) {
+        if (j.a !== pi && j.b !== pi) continue;
+        const d = v.distanceTo(j.p);
+        if (d < j.r) { const ww = 0.5 * Math.pow(1 - d / j.r, 1.3); if (ww > w) { w = ww; other = j.a === pi ? j.b : j.a; } }
+      }
+      si[k * 4] = pi; si[k * 4 + 1] = other; sw[k * 4] = 1 - w; sw[k * 4 + 1] = w;
     }
-  } else { // idle
-    p.hipL.rotation.x = p.hipR.rotation.x = 0; p.kneeL.rotation.x = p.kneeR.rotation.x = 0;
-    H.body.position.y = 0; p.waist.rotation.x = Math.sin(t * 1.6 + H.phase) * 0.02;
-    p.shoulderL.rotation.set(0, 0, -0.08); p.shoulderR.rotation.set(0, 0, 0.08);
-    p.elbowL.rotation.x = -0.15; p.elbowR.rotation.x = -0.15;
-    if (H.phone) { p.shoulderR.rotation.x = -0.35; p.elbowR.rotation.x = -1.5; p.neck.rotation.x = 0.35; } else p.neck.rotation.x = 0;
+    o += n; g.dispose();
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+  const sm = new THREE.SkinnedMesh(geo, humanMat);
+  sm.castShadow = true; sm.frustumCulled = false;
+  root.add(sm); root.updateMatrixWorld(true);
+  sm.bind(new THREE.Skeleton(names.map((n) => parts[n])));
+  return sm;
+}
+// Procedural animation: eased toward each frame's target so changes of gait never snap.
+function poseHumanoid(H, mode, amt, dt, t) {
+  const p = H.pv, a = dt > 0 ? 1 - Math.exp(-dt * 14) : 1;
+  const E = (o, ax, v) => { o.rotation[ax] += (v - o.rotation[ax]) * a; };
+  const k = Math.min(1, amt * 1.5);
+  if (mode === 'walk' || mode === 'run' || mode === 'flee') {
+    const run = mode !== 'walk';
+    H.phase += dt * (run ? 11.5 : 7.2) * amt;
+    const ph = H.phase, sw = Math.sin(ph) * (run ? 0.85 : 0.5) * k, lean = run ? 0.14 : 0.04;
+    E(p.hipL, 'x', sw - lean); E(p.hipR, 'x', -sw - lean);
+    E(p.hipL, 'z', 0); E(p.hipR, 'z', 0);
+    E(p.kneeL, 'x', (Math.max(0, Math.sin(ph + 1.9)) * (run ? 1.6 : 0.95) + 0.1) * k);
+    E(p.kneeR, 'x', (Math.max(0, Math.sin(ph + 1.9 + Math.PI)) * (run ? 1.6 : 0.95) + 0.1) * k);
+    H.body.position.y = (Math.abs(Math.cos(ph)) - 0.6) * (run ? 0.07 : 0.035) * k;
+    E(H.body, 'y', Math.sin(ph) * (run ? 0.12 : 0.09) * k);
+    E(H.body, 'z', Math.cos(ph) * (run ? 0.025 : 0.035) * k);
+    E(p.waist, 'y', -Math.sin(ph) * (run ? 0.24 : 0.16) * k);
+    E(p.waist, 'x', run ? 0.2 : 0.05); E(p.waist, 'z', -Math.cos(ph) * 0.03 * k);
+    E(p.neck, 'x', run ? -0.12 : -0.03);
+    if (mode === 'flee') { // arms up, panicking, head whipping round
+      E(p.shoulderL, 'x', Math.sin(ph * 1.3) * 0.5 - 0.3); E(p.shoulderL, 'y', 0); E(p.shoulderL, 'z', -2.5 + Math.sin(ph * 2) * 0.35);
+      E(p.shoulderR, 'x', Math.cos(ph * 1.3) * 0.5 - 0.3); E(p.shoulderR, 'y', 0); E(p.shoulderR, 'z', 2.5 - Math.cos(ph * 2) * 0.35);
+      E(p.elbowL, 'x', -0.7); E(p.elbowR, 'x', -0.7);
+      E(p.neck, 'y', Math.sin(t * 7) * 0.55);
+    } else {
+      const aL = -sw * (run ? 1.1 : 0.75), aR = sw * (run ? 1.1 : 0.75);
+      E(p.shoulderL, 'x', aL); E(p.shoulderL, 'y', 0); E(p.shoulderL, 'z', -0.1);
+      E(p.shoulderR, 'x', aR); E(p.shoulderR, 'y', 0); E(p.shoulderR, 'z', 0.1);
+      E(p.elbowL, 'x', run ? -1.4 : -0.3 - Math.max(0, -aL) * 0.7);
+      E(p.elbowR, 'x', run ? -1.4 : -0.3 - Math.max(0, -aR) * 0.7);
+      E(p.neck, 'y', -(H.body.rotation.y + p.waist.rotation.y) * 0.8);
+    }
+  } else { // idle: breathing, weight shifting from foot to foot, glancing around
+    const ws = Math.sin(t * 0.55 + H.phase);
+    H.body.position.y = -Math.abs(ws) * 0.012;
+    E(H.body, 'y', 0); E(H.body, 'z', ws * 0.035);
+    E(p.hipL, 'x', -0.02); E(p.hipR, 'x', -0.02);
+    E(p.hipL, 'z', ws * 0.03); E(p.hipR, 'z', ws * 0.03);
+    E(p.kneeL, 'x', Math.max(0, -ws) * 0.22 + 0.03); E(p.kneeR, 'x', Math.max(0, ws) * 0.22 + 0.03);
+    E(p.waist, 'x', -0.02 + Math.sin(t * 1.7 + H.phase) * 0.018); E(p.waist, 'y', 0); E(p.waist, 'z', -ws * 0.045);
+    const sway = Math.sin(t * 0.9 + H.phase) * 0.04;
+    E(p.shoulderL, 'x', 0.04 + sway); E(p.shoulderL, 'y', 0); E(p.shoulderL, 'z', -0.13);
+    E(p.shoulderR, 'x', 0.04 - sway); E(p.shoulderR, 'y', 0); E(p.shoulderR, 'z', 0.13);
+    E(p.elbowL, 'x', -0.28); E(p.elbowR, 'x', -0.28);
+    if (H.phone) { E(p.shoulderR, 'x', -0.4); E(p.elbowR, 'x', -1.55); E(p.neck, 'x', 0.38); E(p.neck, 'y', 0); }
+    else { E(p.neck, 'x', 0); E(p.neck, 'y', Math.sin(t * 0.33 + H.phase * 3) * 0.45 * Math.max(0, Math.sin(t * 0.21 + H.phase))); }
   }
 }
 
@@ -1196,6 +1266,7 @@ function removeNPC(n, respawn) {
     Object.values(n.rag.bodies).forEach((b) => world.removeBody(b));
     n.rag.constraints.forEach((c) => world.removeConstraint(c));
     Object.values(n.H.parts).forEach((m) => scene.remove(m));
+    n.H.skin.geometry.dispose(); n.H.skin.skeleton.dispose();
   }
   scene.remove(n.H.root);
   npcs = npcs.filter((x) => x !== n);
@@ -1447,11 +1518,12 @@ function updateHUD(force) {
 /* ============================== camera / aim ============================== */
 const raycaster = new THREE.Raycaster();
 const aimPoint = new V3(); let aimHitPart = null;
-let shake = 0, slowmo = 0, killcam = null;
+let shake = 0, slowmo = 0, killcam = null, camOverride = null;
 let killcamOn = loadPref('hh_killcam', true);
 function lookDir(yaw, pitch, out = new V3()) { return out.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)); }
 const camPos = new V3(), camDir = new V3();
 function updateCamera(rdt) {
+  if (camOverride) { camera.position.copy(camOverride.pos); camera.lookAt(camOverride.look); return; }
   if (killcam) {
     killcam.t += rdt;
     const hp = killcam.n.H.parts.head.getWorldPosition(_a);
@@ -1496,7 +1568,7 @@ const _aimTargets = [];
 function updateAim() {
   _aimTargets.length = 0;
   for (const o of city.aim) _aimTargets.push(o);
-  for (const n of npcs) if (!n.rag) for (const m of Object.values(n.H.parts)) _aimTargets.push(m);
+  for (const n of npcs) if (!n.rag) for (const m of n.H.proxies) _aimTargets.push(m);
   lookDir(player.yaw, player.pitch, camDir);
   raycaster.set(camera.position, camDir); raycaster.far = 120;
   const hits = raycaster.intersectObjects(_aimTargets, false);
@@ -1805,7 +1877,8 @@ requestAnimationFrame(frame);
 
 // small hook for automated testing / debugging
 window.__hoop = {
-  get state() { return state; }, stats, npcs: () => npcs, player, startGame, buildWorld,
+  get state() { return state; }, stats,
+  setCam(p, l) { camOverride = p ? { pos: new V3(...p), look: new V3(...l) } : null; }, npcs: () => npcs, player, startGame, buildWorld,
   aimAtNearestHead() {
     let best = null, bd = Infinity;
     for (const n of npcs) { if (n.rag) continue; const d = n.H.root.position.distanceTo(player.pos); if (d > 6 && d < bd) { bd = d; best = n; } }
