@@ -6,3 +6,4 @@ android/build/
 ios/App/build/
 ios/DerivedData/
 .DS_Store
+*.zip
