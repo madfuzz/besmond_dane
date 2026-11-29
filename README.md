@@ -46,7 +46,11 @@ Every city comes from a seed. *New city* rolls a new layout of Miami Beach at go
 
 ## Pixel-art look
 
-The 3D scene renders into a small buffer (300 px on the short side, 216 px in Battery saver) and is scaled up with hard pixels. A post-process pass adds dark sprite-style outlines where depth jumps, and reduces colour with an ordered (Bayer) dither. Materials use four-band cel shading. The pipeline is in the `renderer / scene` section of `src/game.js`; change `PIX_SHORT` for chunkier or finer pixels.
+The goal is detailed, realistic pixel art (think late-90s arcade sprites) rather than chunky blocks:
+
+- **Rendering:** the 3D scene draws into a small buffer (420 px on the short side, 288 px in Battery saver), then scales up with hard pixels. A post pass applies filmic tone mapping, dark sprite-style outlines where depth jumps, and a fine ordered-dither colour reduction. Change `PIX_SHORT` in `src/game.js` for chunkier or finer pixels.
+- **People:** realistic proportions built from smooth, shaped limbs (thighs, calves, biceps, forearms), hands, shoes, faces with eyes, brows, nose, ears and lips, hairstyles, hats, sleeves, shorts and socks. Each body part is one merged mesh, so a person costs 11 draw calls.
+- **World:** physically based lighting with soft sunset shadows, textured asphalt, sidewalks, grass and sand, crosswalks, art-deco facades with framed windows reflecting the sunset, curved palms with feathered fronds, extruded cars with glass and hubcaps, an ocean shader with Fresnel reflections and a sun-glitter path, and a sky with drifting lit clouds.
 
 ## Project layout
 
