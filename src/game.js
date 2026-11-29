@@ -41,9 +41,11 @@ sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 180 });
 sun.shadow.bias = -0.0008;
 scene.add(sun, sun.target);
+const fill = new THREE.DirectionalLight(0x9a8cff, 0.6);
+scene.add(fill, fill.target);
 
 let quality = loadPref('hh_quality', 'high');
-const PIX_SHORT = { high: 420, low: 288 };
+const PIX_SHORT = { high: 560, low: 360 };
 let rt = null;
 const postMat = new THREE.ShaderMaterial({
   uniforms: { tColor: { value: null }, tDepth: { value: null }, res: { value: new THREE.Vector2(1, 1) }, cNear: { value: camera.near }, cFar: { value: camera.far } },
@@ -60,15 +62,18 @@ const postMat = new THREE.ShaderMaterial({
       vec3 col = texture2D(tColor, vUv).rgb;
       float d = vz(vUv);
       float m = max(max(vz(vUv + vec2(px.x, 0.0)), vz(vUv - vec2(px.x, 0.0))), max(vz(vUv + vec2(0.0, px.y)), vz(vUv - vec2(0.0, px.y))));
-      float edge = step(0.25 + d * 0.05, m - d) * (1.0 - smoothstep(45.0, 110.0, d));
+      float edge = step(0.22 + d * 0.05, m - d) * (1.0 - smoothstep(40.0, 100.0, d));
       col *= 1.15;
       col = clamp((col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14), 0.0, 1.0);
       gl_FragColor = vec4(col, 1.0);
       #include <colorspace_fragment>
       vec3 c = gl_FragColor.rgb;
-      c = mix(c, c * vec3(0.42, 0.3, 0.5), edge * 0.85);
-      float lv = 28.0;
-      c = floor(c * lv + bayer4(gl_FragCoord.xy)) / lv;
+      float lum = dot(c, vec3(0.299, 0.587, 0.114));
+      c = mix(vec3(lum), c, 1.12);
+      c = clamp((c - 0.5) * 1.06 + 0.5, 0.0, 1.0);
+      c = mix(c, c * vec3(0.26, 0.16, 0.32), edge);
+      float lv = 34.0;
+      c = floor(c * lv + 0.5 + (bayer4(gl_FragCoord.xy) - 0.5) * 0.55) / lv;
       gl_FragColor = vec4(c, 1.0);
     }`,
   depthTest: false, depthWrite: false,
@@ -853,10 +858,18 @@ function createHumanoid(L) {
   const chestZ = 0.6 * bf;
   const tor = [P(lathe([[0, -chH / 2], [0.132 * w, -chH / 2], [0.135 * w, -chH * 0.3], [0.148 * w, -chH * 0.05], [0.165 * w, chH * 0.18], [0.172 * w, chH * 0.33], [0.155 * w, chH * 0.44], [0.09, chH * 0.5], [0, chH * 0.5]], 18), shirt, [0, 0, 0], [0, 0, 0], [1, 1, chestZ])];
   if (w > 1.15) tor.push(P(new THREE.SphereGeometry(0.12 * w, 14, 10), shirt, [0, -chH * 0.16, 0.035 * w], [0, 0, 0], [1, 0.95, 0.85]));
-  if (shirt === skin) { // bare chest: a little definition
-    tor.push(P(new THREE.SphereGeometry(0.075 * w, 10, 8), shade(skin, 0.97), [-0.065 * w, chH * 0.2, 0.06 * bf], [0, 0, 0], [1, 0.75, 0.6]));
-    tor.push(P(new THREE.SphereGeometry(0.075 * w, 10, 8), shade(skin, 0.97), [0.065 * w, chH * 0.2, 0.06 * bf], [0, 0, 0], [1, 0.75, 0.6]));
-  } else if (L.tank) {
+  for (const sx of [-1, 1]) { // pecs and shoulder blades give the torso a sculpted silhouette
+    tor.push(P(new THREE.SphereGeometry(0.078 * w, 12, 9), shirt === skin ? shade(skin, 0.98) : shirt, [sx * 0.066 * w, chH * 0.2, 0.055 * bf], [0, 0, 0], [1, 0.72, 0.62]));
+    tor.push(P(new THREE.SphereGeometry(0.07 * w, 10, 8), shirt, [sx * 0.07 * w, chH * 0.24, -0.05 * bf], [0, 0, 0], [1, 0.9, 0.55]));
+  }
+  if (shirt === skin && w < 1.15) { // abs
+    for (let k = 0; k < 3; k++) for (const sx of [-1, 1]) tor.push(P(new THREE.SphereGeometry(0.03, 8, 6), shade(skin, 0.97), [sx * 0.03, -chH * 0.02 - k * 0.055, 0.075 * bf], [0, 0, 0], [1, 0.8, 0.45]));
+  }
+  if (L.trim) { // jersey collar and armhole trim
+    tor.push(P(new THREE.TorusGeometry(0.075, 0.012, 6, 18), L.trim, [0, chH * 0.465, 0.012], [Math.PI / 2 - 0.25, 0, 0], [1, 0.75, 1]));
+    for (const sx of [-1, 1]) tor.push(P(new THREE.TorusGeometry(0.062, 0.011, 6, 16), L.trim, [sx * 0.15 * w, chH * 0.33, 0], [0, Math.PI / 2, 0], [1, 1.3, 0.7]));
+  }
+  if (shirt !== skin && L.tank && !L.trim) {
     tor.push(P(new THREE.CylinderGeometry(0.075, 0.09, 0.03, 14, 1, true), shade(shirt, 0.85), [0, chH * 0.47, 0.01], [0.15, 0, 0], [1, 1, 0.8]));
   }
   tor.push(P(new THREE.CylinderGeometry(0.047, 0.056, 0.13, 12), skin, [0, chH / 2 + 0.04, 0]));
@@ -918,11 +931,14 @@ function createHumanoid(L) {
     const laP = [P(lathe([[0, -la / 2 + 0.01], [0.03 * t, -la / 2 + 0.02], [0.034 * t, -la * 0.2], [0.044 * t, la * 0.25], [0.042 * t, la / 2], [0, la / 2 + 0.02]], 12), skin)];
     laP.push(P(new THREE.CapsuleGeometry(0.028, 0.06, 4, 8), skin, [0, -la / 2 - 0.045, 0.005], [0, 0, 0], [1.25, 1, 0.6]));
     laP.push(P(new THREE.CapsuleGeometry(0.011, 0.035, 3, 6), skin, [-s * 0.005, -la / 2 - 0.025, 0.03], [-0.6, 0, 0]));
+    for (let f = 0; f < 4; f++) laP.push(P(new THREE.CapsuleGeometry(0.0085, 0.038, 3, 5), shade(skin, 0.97), [s * 0.002, -la / 2 - 0.1, -0.012 + f * 0.009 + 0.003], [0.12, 0, 0]));
     part('lArm' + S, new V3(0.042 * t, la / 2, 0.042 * t), el, -la / 2, laP);
     // ---- legs
     const hp = new THREE.Group(); hp.position.set(s * 0.085 * w, hipY, 0); body.add(hp); pv['hip' + S] = hp;
     const ulP = [P(lathe([[0, -ul / 2 - 0.02], [0.05 * t, -ul / 2], [0.056 * t, -ul / 2 + 0.06], [0.07 * t, -ul * 0.1], [0.082 * t, ul * 0.25], [0.086 * t, ul / 2 - 0.02], [0.06 * t, ul / 2 + 0.03], [0, ul / 2 + 0.04]], 14), L.shorts ? skin : pants)];
     if (L.shorts) ulP.push(P(lathe([[0.083 * t, -ul * 0.12], [0.092 * t, ul * 0.2], [0.094 * t, ul / 2], [0, ul / 2 + 0.05]], 14), pants));
+    if (L.trim) { ulP.push(P(new THREE.BoxGeometry(0.012, ul * 0.6, 0.05), L.trim, [s * 0.094 * t, ul * 0.18, 0])); ulP.push(P(new THREE.CylinderGeometry(0.0835 * t, 0.0835 * t, 0.025, 14, 1, true), L.trim, [0, -ul * 0.1, 0])); }
+    if (!L.shorts) ulP.push(P(new THREE.SphereGeometry(0.056 * t, 10, 8), shade(pants, 0.95), [0, -ul / 2 + 0.01, 0.012], [0, 0, 0], [1, 0.9, 0.9]));
     part('uLeg' + S, new V3(0.075 * t, ul / 2, 0.075 * t), hp, -ul / 2, ulP);
     const kn = new THREE.Group(); kn.position.y = -ul; hp.add(kn); pv['knee' + S] = kn;
     const b = -ll / 2 + 0.075;
@@ -1021,7 +1037,7 @@ const player = {
 };
 function buildPlayer() {
   if (player.H) scene.remove(player.H.root);
-  player.H = createHumanoid({ skin: 0xc68642, shirt: 0xf7f7f4, pants: 0xf7f7f4, hair: 0x111111, shoes: 0xffffff, h: 1.02, w: 1.05, headScale: 1, tank: true, shorts: true, hairStyle: 'buzz', hat: null, shades: false, beard: false, number: 3, eyes: 0x2a1a10, lips: 0x8a4a3a, headband: 0x19a7b8 });
+  player.H = createHumanoid({ skin: 0xc68642, shirt: 0xf7f7f4, pants: 0xf7f7f4, hair: 0x111111, shoes: 0xffffff, h: 1.02, w: 1.05, headScale: 1, tank: true, shorts: true, hairStyle: 'buzz', hat: null, shades: false, beard: false, number: 3, trim: 0x19a7b8, eyes: 0x2a1a10, lips: 0x8a4a3a, headband: 0x19a7b8 });
   player.H.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   const hb = mesh(new THREE.SphereGeometry(0.14, 14, 10), stdMat({ map: ballTex }), false);
   hb.position.set(0, -player.H.dims.la / 2 - 0.18, 0.03); player.H.parts.lArmR.add(hb); player.heldBall = hb;
@@ -1767,6 +1783,7 @@ function frame(now) {
   const focus = state === 'menu' ? _c.set(0, 0, 0) : player.pos;
   const sd = sun.userData.dir || new V3(0.5, 1, 0.3);
   sun.position.copy(focus).addScaledVector(sd, 80); sun.target.position.copy(focus);
+  fill.position.set(focus.x - sd.x * 60, focus.y + 40, focus.z - sd.z * 60); fill.target.position.copy(focus);
   if (state === 'menu') { Object.assign(sun.shadow.camera, { left: -150, right: 150, top: 150, bottom: -150, far: 300 }); }
   else Object.assign(sun.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, far: 180 });
   sun.shadow.camera.updateProjectionMatrix();
