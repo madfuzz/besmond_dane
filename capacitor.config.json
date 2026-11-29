@@ -1,6 +1,6 @@
 {
-  "appId": "com.hoophavoc.game",
-  "appName": "Hoop Havoc",
+  "appId": "com.besmonddane.game",
+  "appName": "Besmond Dane",
   "webDir": "www",
   "backgroundColor": "#170c24",
   "android": { "allowMixedContent": false },

@@ -1,4 +1,4 @@
-# Hoop Havoc
+# Besmond Dane
 
 Walk around a randomly generated city and throw basketballs at people. Points for body part and distance; headshots trigger slow motion, a kill cam and a very dramatic ragdoll.
 

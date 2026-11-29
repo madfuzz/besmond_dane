@@ -28,7 +28,7 @@ const head = `<!doctype html>
 const [titleAndHead, bodyPart] = splitShell(shell);
 fs.writeFileSync('www/index.html', `${head}${titleAndHead}\n</head>\n<body>\n${bodyPart}\n<script type="module" src="game.js"></script>\n</body>\n</html>\n`);
 fs.writeFileSync('www/manifest.webmanifest', JSON.stringify({
-  name: 'Hoop Havoc', short_name: 'Hoop Havoc', start_url: '.', display: 'fullscreen', orientation: 'landscape',
+  name: 'Besmond Dane', short_name: 'Besmond Dane', start_url: '.', display: 'fullscreen', orientation: 'landscape',
   background_color: '#170c24', theme_color: '#170c24', icons: [{ src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }],
 }, null, 2));
 

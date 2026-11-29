@@ -1,4 +1,4 @@
-// Hoop Havoc — throw basketballs at strangers in a randomly generated city.
+// Besmond Dane — throw basketballs at strangers in a randomly generated city.
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 

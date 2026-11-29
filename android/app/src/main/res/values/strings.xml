@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Hoop Havoc</string>
-    <string name="title_activity_main">Hoop Havoc</string>
-    <string name="package_name">com.hoophavoc.game</string>
-    <string name="custom_url_scheme">com.hoophavoc.game</string>
+    <string name="app_name">Besmond Dane</string>
+    <string name="title_activity_main">Besmond Dane</string>
+    <string name="package_name">com.besmonddane.game</string>
+    <string name="custom_url_scheme">com.besmonddane.game</string>
 </resources>
