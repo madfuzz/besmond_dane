@@ -1,6 +1,6 @@
 # Besmond Dane
 
-Walk around a randomly generated city and throw basketballs at people. Points for body part and distance; headshots trigger slow motion, a kill cam and a very dramatic ragdoll.
+Walk a randomly generated Miami beachfront at sunset and throw basketballs at people. Everything is drawn in a chunky pixel-art style. Points for body part and distance; headshots trigger slow motion, a kill cam and a very dramatic ragdoll.
 
 ## Play it
 
@@ -34,8 +34,7 @@ Headshots from more than 38 m are *orbital* headshots and launch the victim much
 | --- | --- | --- |
 | Move | Drag anywhere on the left side | WASD / arrows |
 | Sprint | Push the stick to the edge | Shift |
-| Look | Drag on the right side | Mouse (click to lock the pointer) |
-| Aim & throw | Hold the ball button to show the arc, drag it to fine-aim, release to throw | Hold click or Space, release to throw |
+| Aim & throw | Put a thumb down on the right side to aim (the arc appears), drag to steer, lift to throw | Mouse to look; hold click or Space to aim, release to throw |
 | Pause | ⏸ button | Esc / P |
 
 ## Modes
@@ -43,7 +42,11 @@ Headshots from more than 38 m are *orbital* headshots and launch the victim much
 - **Free roam:** no clock.
 - **2-min blitz:** highest score in two minutes. Best score is saved on the device.
 
-Every city comes from a seed. *New city* rolls a new layout and one of five themes: Palm Coast, Sunset Boulevard, Downtown, Neon Nights or Maple Suburbs. Blocks can be office towers, parks, basketball courts, plazas, parking lots or suburban houses. Each pedestrian gets a random build, skin tone, outfit, hair, hat, name, age and job.
+Every city comes from a seed. *New city* rolls a new layout of Miami Beach at golden hour: pastel art-deco hotels with neon trim and vertical signs, glass condo towers, palm parks, street courts, plazas and parking lots, with Ocean Drive and a beach (lifeguard towers, umbrellas, surfboards) along the shore. The sun sets over the water. Balls and bodies that land in the ocean splash. Each pedestrian gets a random build, skin tone, outfit, hair, hat, name, age and job.
+
+## Pixel-art look
+
+The 3D scene renders into a small buffer (300 px on the short side, 216 px in Battery saver) and is scaled up with hard pixels. A post-process pass adds dark sprite-style outlines where depth jumps, and reduces colour with an ordered (Bayer) dither. Materials use four-band cel shading. The pipeline is in the `renderer / scene` section of `src/game.js`; change `PIX_SHORT` for chunkier or finer pixels.
 
 ## Project layout
 
