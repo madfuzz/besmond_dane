@@ -4,7 +4,8 @@ Walk around a randomly generated city and throw basketballs at people. Points fo
 
 ## Play it
 
-- **Phone browser:** run `npm run serve`, open the address on your phone (same Wi‑Fi), then use *Add to Home Screen* for a full-screen app.
+- **On the web:** every push to `main` deploys `www/` to GitHub Pages (`.github/workflows/pages.yml`). Turn it on once under *Settings › Pages › Source: GitHub Actions*. The game is then at `https://<user>.github.io/<repo>/`.
+- **Phone browser (local):** run `npm run serve`, open the address on your phone (same Wi‑Fi), then use *Add to Home Screen* for a full-screen app.
 - **Android / iPhone app:** this folder is a Capacitor project with `android/` and `ios/` already set up (see below).
 
 ## Scoring
